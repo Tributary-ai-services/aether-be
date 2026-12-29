@@ -7,6 +7,11 @@ metadata:
     app: deeplake-api
 spec:
   replicas: 1
+  # Recreate, not RollingUpdate (DL-9): single node + ReadWriteOnce PVC + 512Mi request means the
+  # surge pod can never schedule ("Insufficient memory" / PV node affinity), so every rollout
+  # stalled until someone scaled to 0 and back. This makes the old pod go first, honestly.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: deeplake-api
@@ -17,8 +22,8 @@ spec:
     spec:
       containers:
       - name: deeplake-api
-        # Pinned 2026-10-26 to the digest that was already running (no content change).
-        image: registry-api.tas.scharber.com/deeplake-api@sha256:602df0211a274d2cbc3a6d6d96f68ff2c7245fa8cfe7ab5217d965a30091feb1  # only ever tagged :latest
+        # 2.0.3 (DL-1 fix + matrix cache), deployed by digest 2026-12-29. Previous: sha256:602df021… (:latest-era).
+        image: registry-api.tas.scharber.com/deeplake-api@sha256:6d68ec267c09d2e11a4f2ec460cea2b85371e46441186f59ebd1ef5fd1455962  # 2.0.3
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
