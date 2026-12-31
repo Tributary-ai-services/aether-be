@@ -284,39 +284,49 @@ test-integration-full: ## Run comprehensive integration tests with containers
 	@echo "Stopping test services..."
 	docker-compose -f docker-compose.test.yml down
 
+# RUN_TESTS(pattern,package): go test -run, but FAIL when the pattern matches no tests.
+# `go test -run X` prints "ok [no tests to run]" and exits 0 on a typo, which hid five
+# dead test-* targets (TEST-1). Testify suite methods run as TestSuite/TestMethod, so a
+# bare method name never matches at top level.
+define RUN_TESTS
+@out=$$(mktemp); go test -tags=integration -count=1 -v -run '$(1)' $(2) > $$out 2>&1; rc=$$?; cat $$out; if grep -q 'no tests to run' $$out; then echo 'ERROR: -run pattern "$(1)" matched no tests in $(2)'; rc=1; fi; rm -f $$out; exit $$rc
+endef
+
 test-document-processing: ## Run document processing pipeline tests
 	@echo "Running document processing tests..."
-	go test -v -run TestDocumentProcessingPipeline ./tests/integration/...
+	$(call RUN_TESTS,^TestDocumentProcessingPipeline$$,./tests/integration/...)
 
 test-chunking-strategies: ## Run chunking strategy tests
 	@echo "Running chunking strategy tests..."
-	go test -v -run TestChunkingStrategies ./tests/integration/...
+	$(call RUN_TESTS,^TestDocumentProcessingPipeline$$/^TestChunkingStrategies$$,./tests/integration/...)
 
 test-storage-integration: ## Run storage integration tests
 	@echo "Running storage integration tests..."
-	go test -v -run TestStorageIntegration ./tests/integration/...
+	$(call RUN_TESTS,^TestStorageIntegration$$,./tests/integration/...)
 
 test-api-endpoints: ## Run API endpoint tests
 	@echo "Running API endpoint tests..."
-	go test -v -run TestAPIEndpoints ./tests/integration/...
+	$(call RUN_TESTS,^TestAPIFormatCompatibility$$,./tests/integration/...)
 
-test-ml-pipeline: ## Run ML pipeline tests
+test-ml-pipeline: ## Run ML pipeline tests (embedding + DeepLake integration)
 	@echo "Running ML pipeline tests..."
-	go test -v -run TestMLPipeline ./tests/integration/...
+	$(call RUN_TESTS,^TestEmbeddingIntegration$$,./tests/integration/...)
 
 test-performance: ## Run performance tests
 	@echo "Running performance tests..."
-	go test -v -run TestPerformance ./tests/integration/...
+	$(call RUN_TESTS,^TestWebSocketPerformance$$,./tests/integration/...)
+	$(call RUN_TESTS,^TestEmbeddingIntegration$$/^TestEmbeddingPerformance$$,./tests/integration/...)
+	$(call RUN_TESTS,^TestComplianceIntegration$$/^TestCompliancePerformance$$,./tests/integration/...)
 	@echo "Running load tests with k6..."
 	@command -v k6 >/dev/null 2>&1 && k6 run tests/performance/load-test.js || echo "k6 not installed, skipping load tests"
 
-test-security: ## Run security tests
+test-security: ## Run security tests (tenant isolation + compliance)
 	@echo "Running security tests..."
-	go test -v -run TestSecurity ./tests/integration/...
+	$(call RUN_TESTS,^(TestTenantIsolation_.*|TestComplianceIntegration)$$,./tests/integration/...)
 
 test-progressive: ## Run progressive testing validation
 	@echo "Running progressive testing validation..."
-	go test -v -run TestABFramework ./tests/progressive/...
+	$(call RUN_TESTS,^TestABFramework$$,./tests/progressive/...)
 
 test-canary-validation: ## Validate canary deployment configuration
 	@echo "Validating canary deployment configuration..."
